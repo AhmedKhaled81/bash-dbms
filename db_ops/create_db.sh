@@ -1,8 +1,3 @@
-# db_ops/zz_stubs.sh
-is_valid_name()  { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
-print_error()    { echo "[ERROR] $1"; }
-print_success()  { echo "[OK] $1"; }
-
 create_db() {
   local name
   read -r -p "Enter database name: " name
@@ -24,6 +19,3 @@ create_db() {
     return 1
   fi
 }
-
-
-
