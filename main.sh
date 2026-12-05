@@ -23,5 +23,5 @@ while true; do
       *) echo "Invalid choice, try again." ;;
     esac
     break
-  done
+  done || exit 0
 done

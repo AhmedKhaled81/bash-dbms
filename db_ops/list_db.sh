@@ -1,14 +1,22 @@
+#!/bin/bash
+
 list_db() {
-  local d count=0
+    local d name count=0
 
-  echo "===== Databases ====="
-  for d in "$DB_ROOT"/*/; do
-    [ -d "$d" ] || continue
-    basename "$d"                  ##prints the last part of the path
-    count=$((count + 1))
-  done
+    print_header "Databases"
 
-  if [ "$count" -eq 0 ]; then
-    echo "No databases found."
-  fi
+    for d in "$DB_ROOT"/*/; do
+        [[ -d "$d" ]] || continue
+
+        name="${d%/}"
+        echo "${name##*/}"
+        ((count++))
+    done
+
+    if (( count == 0 )); then
+        print_warning "No databases found."
+    else
+        print_separator
+        print_success "Total databases: $count"
+    fi
 }

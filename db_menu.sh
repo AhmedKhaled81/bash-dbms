@@ -1,5 +1,7 @@
+#!/bin/bash
+
 db_menu() {
-    PS3="Choose an option: "
+    local PS3="Choose an option: "
 
     while true; do
         echo
@@ -32,6 +34,6 @@ db_menu() {
                     ;;
             esac
             break
-        done
+        done || return 0
     done
 }

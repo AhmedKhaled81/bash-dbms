@@ -6,7 +6,7 @@ connect_db() {
     local db_path
 
     # Get database name
-    read -r -p "Enter database name: " db_name
+    read -r -p "Enter database name: " db_name || return 1
 
     # Validate database name
     if ! is_valid_name "$db_name"; then
