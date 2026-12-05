@@ -1,17 +1,13 @@
-
 #!/bin/bash
 
 select_data() {
-    local table_name
-    local table_path
-    local column_count
-    local line
+    local table_name table_path column_count
+    local line rest col row total_width
     local data_started=false
     local record_count=0
-    local i
-    local col_name
-    local -a columns=()
-    local -a values=()
+    local i j
+
+    local -a lines=() columns=() values=() widths=() rows=()
 
     print_header "Select From Table"
 
@@ -22,7 +18,7 @@ select_data() {
     fi
 
     # 2. Get table name
-    read -r -p "Enter table name: " table_name
+    read -r -p "Enter table name: " table_name || return 1
 
     if ! is_valid_name "$table_name"; then
         print_error "Invalid table name."
@@ -38,7 +34,6 @@ select_data() {
     fi
 
     # 4. Read metadata
-    local -a lines
     mapfile -t lines < "$table_path"
 
     if [[ "${lines[0]}" != "TABLE_NAME=$table_name" ]]; then
@@ -58,7 +53,7 @@ select_data() {
         return 1
     fi
 
-    # 5. Extract column names
+    # 5. Extract column names (mark the primary key)
     for ((i = 0; i < column_count; i++)); do
         line="${lines[i + 2]}"
 
@@ -67,49 +62,72 @@ select_data() {
             return 1
         fi
 
-        col_name="${line%%:*}"
-        columns+=("$col_name")
+        col="${line%%:*}"
+        rest="${line#*:}"
+
+        if [[ "$rest" == *:PK ]]; then
+            col+=" (PK)"
+        fi
+
+        columns+=("$col")
+        widths+=("${#col}")
     done
 
-    # 6. Display header
-    echo
-    printf '%-20s' "${columns[0]}"
-
-    for ((i = 1; i < column_count; i++)); do
-        printf '%-20s' "${columns[i]}"
-    done
-
-    echo
-    printf '%*s\n' "$((column_count * 20))" '' | tr ' ' '-'
-
-    # 7. Display records
+    # 6. Collect records and measure the width of each column
     for ((i = column_count + 2; i < ${#lines[@]}; i++)); do
-
         line="${lines[i]}"
 
-        if [[ "$line" == "DATA" ]]; then
-            data_started=true
+        if [[ "$data_started" == false ]]; then
+            if [[ "$line" == "DATA" ]]; then
+                data_started=true
+            fi
             continue
         fi
 
-        [[ "$data_started" == true ]] || continue
+        [[ -n "$line" ]] || continue
 
-        IFS='|' read -r -a values <<< "$line"
+        # The extra "|" keeps a trailing empty value from being dropped
+        IFS='|' read -r -a values <<< "$line|"
 
         if (( ${#values[@]} != column_count )); then
             print_warning "Skipping malformed record."
             continue
         fi
 
-        for value in "${values[@]}"; do
-            printf '%-20s' "$value"
+        rows+=("$line")
+        ((record_count++))
+
+        for ((j = 0; j < column_count; j++)); do
+            if (( ${#values[j]} > widths[j] )); then
+                widths[j]=${#values[j]}
+            fi
+        done
+    done
+
+    # 7. Display header
+    echo
+    total_width=0
+
+    for ((i = 0; i < column_count; i++)); do
+        printf '%-*s  ' "${widths[i]}" "${columns[i]}"
+        ((total_width += widths[i] + 2))
+    done
+
+    echo
+    printf '%*s\n' "$total_width" '' | tr ' ' '-'
+
+    # 8. Display records
+    for row in "${rows[@]}"; do
+        IFS='|' read -r -a values <<< "$row|"
+
+        for ((i = 0; i < column_count; i++)); do
+            printf '%-*s  ' "${widths[i]}" "${values[i]}"
         done
 
         echo
-        ((record_count++))
     done
 
-    # 8. Display result
+    # 9. Display result
     echo
     if (( record_count == 0 )); then
         print_warning "No records found."
