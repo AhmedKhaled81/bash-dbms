@@ -6,19 +6,19 @@
 # ==========================================
 
 print_error() {
-    echo -e "\033[0;31m[ERROR] $1\033[0m" >&2
+    printf '\033[0;31m[ERROR] %s\033[0m\n' "$1" >&2
 }
 
 print_success() {
-    echo -e "\033[0;32m[SUCCESS] $1\033[0m"
+    printf '\033[0;32m[SUCCESS] %s\033[0m\n' "$1"
 }
 
 print_info() {
-    echo -e "\033[0;34m[INFO] $1\033[0m"
+    printf '\033[0;34m[INFO] %s\033[0m\n' "$1"
 }
 
 print_warning() {
-    echo -e "\033[0;33m[WARNING] $1\033[0m"
+    printf '\033[0;33m[WARNING] %s\033[0m\n' "$1"
 }
 
 
@@ -31,18 +31,12 @@ confirm() {
     local answer
 
     while true; do
-        read -r -p "$message (y/n): " answer
+        read -r -p "$message (y/n): " answer || return 1
 
         case "${answer,,}" in
-            y|yes)
-                return 0
-                ;;
-            n|no)
-                return 1
-                ;;
-            *)
-                print_error "Please enter y or n."
-                ;;
+            y|yes) return 0 ;;
+            n|no)  return 1 ;;
+            *)     print_error "Please enter y or n." ;;
         esac
     done
 }
@@ -57,11 +51,6 @@ get_db_path() {
     echo "$DB_ROOT/$db_name"
 }
 
-get_table_path() {
-    local db_name="$1"
-    local table_name="$2"
-    echo "$(get_db_path "$db_name")/$table_name"
-}
 
 
 # ==========================================
@@ -79,43 +68,3 @@ print_header() {
     print_separator
 }
 
-# Insert value validation
-is_valid_value() {
-    local value="$1"
-    local type="${2^^}"
-    local max_length
-
-    # Reject empty values and our record delimiter
-    [[ -n "$value" && "$value" != *"|"* ]] || return 1
-
-    case "$type" in
-        INT|INTEGER)
-            [[ "$value" =~ ^-?[0-9]+$ ]]
-            ;;
-
-        FLOAT|REAL|DOUBLE)
-            [[ "$value" =~ ^-?([0-9]+([.][0-9]*)?|[.][0-9]+)$ ]]
-            ;;
-
-        VARCHAR*)
-            if [[ "$type" =~ ^VARCHAR\(([1-9][0-9]*)\)$ ]]; then
-                max_length="${BASH_REMATCH[1]}"
-                (( ${#value} <= max_length ))
-            else
-                return 1
-            fi
-            ;;
-
-        TEXT|STRING)
-            return 0
-            ;;
-
-        DATE)
-            [[ "$value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
-            ;;
-
-        *)
-            return 1
-            ;;
-    esac
-}

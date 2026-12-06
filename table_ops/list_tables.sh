@@ -1,7 +1,9 @@
-
 #!/bin/bash
 
 list_tables() {
+    local file name i=1
+    local -a tables=()
+
     print_header "List Tables"
 
     # Check database connection
@@ -10,17 +12,18 @@ list_tables() {
         return 1
     fi
 
-    # Get all table files
-    local -a tables=()
-
+    # Get all table files (hidden temp files are skipped by the glob)
     for file in "$CURRENT_DB_PATH"/*; do
-        if [[ -f "$file" ]]; then
-            tables+=("$(basename "$file")")
+        [[ -f "$file" ]] || continue
+
+        # A table file starts with its TABLE_NAME header
+        if [[ "$(head -n 1 "$file")" == TABLE_NAME=* ]]; then
+            tables+=("${file##*/}")
         fi
     done
 
     # Check if there are tables
-    if [[ ${#tables[@]} -eq 0 ]]; then
+    if (( ${#tables[@]} == 0 )); then
         print_warning "No tables found in database '$CURRENT_DB'."
         return 0
     fi
@@ -29,10 +32,8 @@ list_tables() {
     echo "Database: $CURRENT_DB"
     print_separator
 
-    local i=1
-
-    for table in "${tables[@]}"; do
-        echo "$i) $table"
+    for name in "${tables[@]}"; do
+        echo "$i) $name"
         ((i++))
     done
 

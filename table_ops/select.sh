@@ -1,17 +1,15 @@
-
 #!/bin/bash
 
 select_data() {
-    local table_name
-    local table_path
-    local column_count
-    local line
+    local table_name table_path column_count
+    local line rest col row total_width
+    local choice input token idx
     local data_started=false
     local record_count=0
-    local i
-    local col_name
-    local -a columns=()
-    local -a values=()
+    local i j
+
+    local -a lines=() columns=() values=() widths=() rows=() selected=() tokens=()
+    local -A seen=()
 
     print_header "Select From Table"
 
@@ -22,7 +20,7 @@ select_data() {
     fi
 
     # 2. Get table name
-    read -r -p "Enter table name: " table_name
+    read -r -p "Enter table name: " table_name || return 1
 
     if ! is_valid_name "$table_name"; then
         print_error "Invalid table name."
@@ -38,7 +36,6 @@ select_data() {
     fi
 
     # 4. Read metadata
-    local -a lines
     mapfile -t lines < "$table_path"
 
     if [[ "${lines[0]}" != "TABLE_NAME=$table_name" ]]; then
@@ -58,7 +55,7 @@ select_data() {
         return 1
     fi
 
-    # 5. Extract column names
+    # 5. Extract column names (mark the primary key)
     for ((i = 0; i < column_count; i++)); do
         line="${lines[i + 2]}"
 
@@ -67,49 +64,128 @@ select_data() {
             return 1
         fi
 
-        col_name="${line%%:*}"
-        columns+=("$col_name")
+        col="${line%%:*}"
+        rest="${line#*:}"
+
+        if [[ "$rest" == *:PK ]]; then
+            col+=" (PK)"
+        fi
+
+        columns+=("$col")
+        widths+=("${#col}")
     done
 
-    # 6. Display header
+    # 6. Choose which columns to display
     echo
-    printf '%-20s' "${columns[0]}"
+    echo "1) All columns"
+    echo "2) Specific columns"
+    read -r -p "Choose an option: " choice || return 1
 
-    for ((i = 1; i < column_count; i++)); do
-        printf '%-20s' "${columns[i]}"
-    done
+    case "$choice" in
+        1)
+            for ((i = 0; i < column_count; i++)); do
+                selected+=("$i")
+            done
+            ;;
 
-    echo
-    printf '%*s\n' "$((column_count * 20))" '' | tr ' ' '-'
+        2)
+            echo
+            echo "Available columns:"
+            for ((i = 0; i < column_count; i++)); do
+                echo "$((i + 1))) ${columns[i]}"
+            done
 
-    # 7. Display records
+            echo
+            read -r -p "Enter column numbers separated by commas (e.g. 1,3): " input || return 1
+
+            # Commas and spaces both work as separators
+            read -r -a tokens <<< "${input//,/ }"
+
+            if (( ${#tokens[@]} == 0 )); then
+                print_error "No columns selected."
+                return 1
+            fi
+
+            for token in "${tokens[@]}"; do
+                if (( ${#token} > 6 )) || ! is_positive_integer "$token" \
+                   || (( 10#$token > column_count )); then
+                    print_error "Invalid column number: '$token'."
+                    return 1
+                fi
+
+                idx=$((10#$token - 1))
+
+                if [[ -n "${seen[$idx]:-}" ]]; then
+                    print_error "Column $((idx + 1)) was selected more than once."
+                    return 1
+                fi
+
+                seen[$idx]=1
+                selected+=("$idx")      # keeps the order the user typed
+            done
+            ;;
+
+        *)
+            print_error "Invalid choice."
+            return 1
+            ;;
+    esac
+
+    # 7. Collect records and measure the width of each column
     for ((i = column_count + 2; i < ${#lines[@]}; i++)); do
-
         line="${lines[i]}"
 
-        if [[ "$line" == "DATA" ]]; then
-            data_started=true
+        if [[ "$data_started" == false ]]; then
+            if [[ "$line" == "DATA" ]]; then
+                data_started=true
+            fi
             continue
         fi
 
-        [[ "$data_started" == true ]] || continue
+        [[ -n "$line" ]] || continue
 
-        IFS='|' read -r -a values <<< "$line"
+        # The extra "|" keeps a trailing empty value from being dropped
+        IFS='|' read -r -a values <<< "$line|"
 
         if (( ${#values[@]} != column_count )); then
             print_warning "Skipping malformed record."
             continue
         fi
 
-        for value in "${values[@]}"; do
-            printf '%-20s' "$value"
+        rows+=("$line")
+        ((record_count++))
+
+        for ((j = 0; j < column_count; j++)); do
+            if (( ${#values[j]} > widths[j] )); then
+                widths[j]=${#values[j]}
+            fi
+        done
+    done
+
+    # 8. Display header (selected columns only)
+    echo
+    total_width=0
+
+    for idx in "${selected[@]}"; do
+        printf '%-*s  ' "${widths[idx]}" "${columns[idx]}"
+        ((total_width += widths[idx] + 2))
+    done
+
+    echo
+    printf '%*s\n' "$total_width" '' | tr ' ' '-'
+
+    # 9. Display records (selected columns only)
+    for row in "${rows[@]}"; do
+        IFS='|' read -r -a values <<< "$row|"
+
+        for idx in "${selected[@]}"; do
+            printf '%-*s  ' "${widths[idx]}" "${values[idx]}"
         done
 
         echo
-        ((record_count++))
     done
 
-    # 8. Display result
+    # 10. Display result
     echo
     if (( record_count == 0 )); then
         print_warning "No records found."

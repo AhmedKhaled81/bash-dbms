@@ -1,9 +1,7 @@
-
 #!/bin/bash
 
 drop_table() {
-    local table_name
-    local table_path
+    local table_name table_path
 
     print_header "Drop Table"
 
@@ -14,7 +12,7 @@ drop_table() {
     fi
 
     # 2. Get table name
-    read -r -p "Enter table name: " table_name
+    read -r -p "Enter table name: " table_name || return 1
 
     # 3. Validate table name
     if ! is_valid_name "$table_name"; then
@@ -22,27 +20,24 @@ drop_table() {
         return 1
     fi
 
-    # 4. Get table path
+    # 4. Check that the table exists and really is a table file
     table_path="$CURRENT_DB_PATH/$table_name"
 
-    # 5. Check if table exists
-    if [[ ! -f "$table_path" ]]; then
+    if [[ ! -f "$table_path" ]] || [[ "$(head -n 1 "$table_path")" != TABLE_NAME=* ]]; then
         print_error "Table '$table_name' does not exist."
         return 1
     fi
 
-    # 6. Confirm deletion
-    if confirm "Are you sure you want to drop table '$table_name'?"; then
-
-        # 7. Delete table
-        if rm -- "$table_path"; then
-            print_success "Table '$table_name' dropped successfully."
-        else
-            print_error "Failed to drop table '$table_name'."
-            return 1
-        fi
-
-    else
+    # 5. Confirm and delete
+    if ! confirm "Are you sure you want to drop table '$table_name'?"; then
         print_info "Drop table operation cancelled."
+        return 0
+    fi
+
+    if rm -- "$table_path"; then
+        print_success "Table '$table_name' dropped successfully."
+    else
+        print_error "Failed to drop table '$table_name'."
+        return 1
     fi
 }
