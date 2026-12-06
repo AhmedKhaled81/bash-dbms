@@ -3,11 +3,13 @@
 select_data() {
     local table_name table_path column_count
     local line rest col row total_width
+    local choice input token idx
     local data_started=false
     local record_count=0
     local i j
 
-    local -a lines=() columns=() values=() widths=() rows=()
+    local -a lines=() columns=() values=() widths=() rows=() selected=() tokens=()
+    local -A seen=()
 
     print_header "Select From Table"
 
@@ -73,7 +75,63 @@ select_data() {
         widths+=("${#col}")
     done
 
-    # 6. Collect records and measure the width of each column
+    # 6. Choose which columns to display
+    echo
+    echo "1) All columns"
+    echo "2) Specific columns"
+    read -r -p "Choose an option: " choice || return 1
+
+    case "$choice" in
+        1)
+            for ((i = 0; i < column_count; i++)); do
+                selected+=("$i")
+            done
+            ;;
+
+        2)
+            echo
+            echo "Available columns:"
+            for ((i = 0; i < column_count; i++)); do
+                echo "$((i + 1))) ${columns[i]}"
+            done
+
+            echo
+            read -r -p "Enter column numbers separated by commas (e.g. 1,3): " input || return 1
+
+            # Commas and spaces both work as separators
+            read -r -a tokens <<< "${input//,/ }"
+
+            if (( ${#tokens[@]} == 0 )); then
+                print_error "No columns selected."
+                return 1
+            fi
+
+            for token in "${tokens[@]}"; do
+                if (( ${#token} > 6 )) || ! is_positive_integer "$token" \
+                   || (( 10#$token > column_count )); then
+                    print_error "Invalid column number: '$token'."
+                    return 1
+                fi
+
+                idx=$((10#$token - 1))
+
+                if [[ -n "${seen[$idx]:-}" ]]; then
+                    print_error "Column $((idx + 1)) was selected more than once."
+                    return 1
+                fi
+
+                seen[$idx]=1
+                selected+=("$idx")      # keeps the order the user typed
+            done
+            ;;
+
+        *)
+            print_error "Invalid choice."
+            return 1
+            ;;
+    esac
+
+    # 7. Collect records and measure the width of each column
     for ((i = column_count + 2; i < ${#lines[@]}; i++)); do
         line="${lines[i]}"
 
@@ -104,30 +162,30 @@ select_data() {
         done
     done
 
-    # 7. Display header
+    # 8. Display header (selected columns only)
     echo
     total_width=0
 
-    for ((i = 0; i < column_count; i++)); do
-        printf '%-*s  ' "${widths[i]}" "${columns[i]}"
-        ((total_width += widths[i] + 2))
+    for idx in "${selected[@]}"; do
+        printf '%-*s  ' "${widths[idx]}" "${columns[idx]}"
+        ((total_width += widths[idx] + 2))
     done
 
     echo
     printf '%*s\n' "$total_width" '' | tr ' ' '-'
 
-    # 8. Display records
+    # 9. Display records (selected columns only)
     for row in "${rows[@]}"; do
         IFS='|' read -r -a values <<< "$row|"
 
-        for ((i = 0; i < column_count; i++)); do
-            printf '%-*s  ' "${widths[i]}" "${values[i]}"
+        for idx in "${selected[@]}"; do
+            printf '%-*s  ' "${widths[idx]}" "${values[idx]}"
         done
 
         echo
     done
 
-    # 9. Display result
+    # 10. Display result
     echo
     if (( record_count == 0 )); then
         print_warning "No records found."
