@@ -67,7 +67,7 @@ Subsystem for Linux (WSL).
 1.  Clone the repository:
 
     ``` bash
-    git clone <repository-url>
+    git clone [<repository-url>](https://github.com/AhmedKhaled81/bash-dbms.git)
     ```
 
 2.  Move into the project directory:
